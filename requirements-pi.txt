@@ -1,0 +1,4 @@
+﻿# Raspberry Pi only (Debian/Raspberry Pi OS)
+pyttsx3
+SpeechRecognition
+pyaudio

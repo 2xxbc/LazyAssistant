@@ -1,0 +1,21 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyd
+*.pyo
+
+# Virtual env
+.venv/
+
+# Logs / temp
+*.log
+*.tmp
+
+# OS / editor
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Audio artifacts
+*.wav
+*.mp3
