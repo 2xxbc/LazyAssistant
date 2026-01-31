@@ -1,34 +1,62 @@
 ﻿"""
 Main entrypoint for the assistant.
 
-What this does:
-- Repeats a simple loop: listen -> handle command -> speak -> exit if needed.
-- Keeps responsibilities separated:
-  - stt.listen(): turns mic/keyboard into text
-  - commands.handle(): decides what to do
-  - tts.speak(): outputs speech
-This separation is what makes Windows dev mode and Pi mode share the same logic.
+Loop:
+  listening -> thinking -> speaking
+
+Impact:
+- UI face updates automatically.
+- Mouth animates during speaking.
+- Volume bar will react to mic input while listening (via mic_meter thread).
 """
 
 from __future__ import annotations
 
-from assistant import commands, stt, tts
+import threading
+
+from assistant import commands, config, stt, tts, ui
+
+
+def _run_ui() -> None:
+    ui.run_ui()
 
 
 def run() -> None:
-    tts.speak("Assistant ready.")
+    threading.Thread(target=_run_ui, daemon=True).start()
 
-    while True:
-        text = stt.listen()
-        result = commands.handle(text)
+    stop_meter = threading.Event()
+    meter_thread: threading.Thread | None = None
 
-        # Also print to terminal so dev mode is easy to debug.
-        print(f"You said: {text!r} -> {result.response}")
+    # Start mic meter only when we are using microphone input.
+    if not config.DEV_TEXT_INPUT:
+        from assistant.mic_meter import run as run_meter
 
-        tts.speak(result.response)
+        meter_thread = threading.Thread(target=run_meter, args=(stop_meter,), daemon=True)
+        meter_thread.start()
 
-        if result.should_exit:
-            break
+    try:
+        ui.set_state("speaking")
+        tts.speak("Assistant ready.")
+        ui.set_state("idle")
+
+        while True:
+            ui.set_state("listening")
+            text = stt.listen()
+
+            ui.set_state("thinking")
+            result = commands.handle(text)
+            print(f"You said: {text!r} -> {result.response}")
+
+            ui.set_state("speaking")
+            tts.speak(result.response)
+            ui.set_state("idle")
+
+            if result.should_exit:
+                break
+    finally:
+        stop_meter.set()
+        if meter_thread is not None:
+            meter_thread.join(timeout=0.5)
 
 
 if __name__ == "__main__":
