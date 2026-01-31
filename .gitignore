@@ -19,3 +19,5 @@ Thumbs.db
 # Audio artifacts
 *.wav
 *.mp3
+
+.env
