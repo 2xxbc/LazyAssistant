@@ -1,10 +1,13 @@
-﻿"""
+"""
 Speech-to-Text (STT) module.
 
 What this does:
-- Keeps one SpeechRecognition Recognizer + Microphone alive (no re-init every loop).
-- Calibrates ambient noise once, then listens repeatedly (much faster).
-- Uses shorter pause/non-speaking thresholds so it stops listening sooner.
+- Keeps one SpeechRecognition Recognizer + Microphone alive (faster than re-creating each loop).
+- Calibrates ambient noise once, then listens repeatedly.
+- Catches WaitTimeoutError so the assistant doesn't crash if you don't speak in time.
+
+Impact:
+- Faster response time + more stable always-on listening loop.
 """
 
 from __future__ import annotations
@@ -25,22 +28,22 @@ def _ensure_audio_ready() -> None:
     if _microphone is None:
         _microphone = sr.Microphone()
 
-    if not _calibrated:
-        # Tune end-of-speech detection to reduce waiting after you stop talking.
-        _recognizer.dynamic_energy_threshold = True
-        _recognizer.pause_threshold = 0.6
-        _recognizer.non_speaking_duration = 0.3
+    if _calibrated:
+        return
 
-        with _microphone as source:
-            _recognizer.adjust_for_ambient_noise(source, duration=0.25)
+    _recognizer.dynamic_energy_threshold = True
+    _recognizer.pause_threshold = 0.6
+    _recognizer.non_speaking_duration = 0.3
 
-        # Network read timeout for recognize_google() (prevents long hangs).
-        try:
-            _recognizer.operation_timeout = 5
-        except Exception:
-            pass
+    with _microphone as source:
+        _recognizer.adjust_for_ambient_noise(source, duration=0.25)
 
-        _calibrated = True
+    try:
+        _recognizer.operation_timeout = 5
+    except Exception:
+        pass
+
+    _calibrated = True
 
 
 def _listen_from_text() -> str:
@@ -74,4 +77,3 @@ def listen() -> str:
     if config.DEV_TEXT_INPUT:
         return _listen_from_text()
     return _listen_from_microphone()
-
